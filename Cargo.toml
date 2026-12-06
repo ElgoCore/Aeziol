@@ -1,0 +1,24 @@
+[package]
+name = "aeziol"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[target.'cfg(windows)'.dependencies]
+gpui = { package = "gpui-fast", version = "=0.1.19", default-features = false, features = ["windows-manifest"] }
+gpui_windows = { package = "gpui-fast-windows", version = "=0.1.19", default-features = false }
+windows = { version = "=0.62.2", features = [
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+debug = 0
+strip = "debuginfo"
