@@ -98,7 +98,7 @@ fn read_output(device: &IMMDevice) -> Result<Output> {
     })
 }
 
-fn output_id(device: &IMMDevice) -> Result<String> {
+pub fn output_id(device: &IMMDevice) -> Result<String> {
     // GetId returns a NUL-terminated string owned by the caller on success.
     unsafe { take_com_string(device.GetId()?) }
 }
@@ -135,12 +135,12 @@ unsafe fn take_com_string(value: PWSTR) -> Result<String> {
     Ok(text?)
 }
 
-struct ComApartment {
+pub struct ComApartment {
     initialized_here: bool,
 }
 
 impl ComApartment {
-    fn enter() -> Result<Self> {
+    pub fn enter() -> Result<Self> {
         let result = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         if result == RPC_E_CHANGED_MODE {
             // A reused pool thread already has an apartment. COM can be used there without

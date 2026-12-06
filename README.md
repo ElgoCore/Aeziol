@@ -1,6 +1,8 @@
 # Aeziol
 
-Aeziol est un utilitaire Windows qui fait le lien entre le vocal de Discord et la sortie audio de Windows. Le premier incrément Rust/GPUI permet de lire la sortie multimédia actuelle et de choisir une destination parmi les sorties de lecture actives. La sélection dure le temps de la session. Le routage et la connexion à Discord restent à développer.
+<img src="assets/aeziol-cicada.svg" width="72" alt="La cigale d’Aeziol">
+
+Aeziol suit le vocal de Discord Desktop et bascule les sorties par défaut de Windows vers la destination choisie. À la sortie du vocal, il remet les rôles Console, Multimédia et Communications sur leurs sorties précédentes.
 
 ## Lancer le Passage
 
@@ -10,10 +12,19 @@ Sous Windows 11 x64, utiliser Rust 1.97 ou plus récent et les outils de compila
 cargo run --release --locked
 ```
 
-Le Passage charge les sorties au démarrage puis à la demande via « Actualiser ». La lecture de Core Audio s’exécute en arrière-plan. GPUI Fast planifie le rendu Windows à la demande.
+1. Lancez Discord Desktop, puis cliquez sur « Autoriser Discord » dans Aeziol et acceptez la demande dans Discord.
+2. Choisissez une sortie de lecture et cliquez sur « Activer l’automatisation ».
+3. Rejoignez un vocal. Le Passage affiche la sortie basculée. En quittant le vocal, Aeziol attend deux secondes pour laisser passer les changements rapides de salon, puis restaure les sorties.
+4. « Arrêter » désarme la règle. « Restaurer maintenant » rend les sorties précédentes disponibles immédiatement quand Aeziol possède encore la route. Si vous avez choisi une autre sortie dans Windows, votre choix prime. Après une interruption, le Passage peut proposer la restauration du journal local.
 
-## Documentation
+La destination et l’armement durent le temps de la session Aeziol. Discord doit être configuré pour suivre la sortie par défaut si vous souhaitez que son audio change avec la sortie système.
 
-- [Rôle du projet](ROLE.md) · Ce qu’Aeziol automatise et comment il rend la main.
-- [Interface](docs/INTERFACE.md) · Le Passage, les réglages et l’identité visuelle.
-- [Animations](docs/ANIMATIONS.md) · Les états à rendre perceptibles et le comportement de la fenêtre en arrière-plan.
+## Intégration Windows et Discord
+
+Aeziol suit les événements du premier canal IPC Discord Desktop disponible et reconnu parmi les installations standard de l’utilisateur. Le client public d’Aeziol utilise OAuth PKCE, avec les accès `rpc` et `rpc.voice.read`. L’autorisation OAuth dépend des permissions accordées à cette application Discord. Le Gestionnaire d’identifiants Windows protège les jetons sur le poste. « Oublier l’autorisation » supprime le grant local. Les identifiants de salons ne sont pas conservés.
+
+Le worker attend les événements du pipe local une fois connecté. Une reconnexion attend entre 2 et 30 secondes si Discord devient indisponible. Une perte de connexion au pipe garde la route jusqu’à une sortie confirmée ou une restauration demandée dans le Passage. Le journal de routage est sauvegardé avant d’écrire les sorties Windows et permet de récupérer un basculement interrompu. Aeziol vérifie chaque rôle avant de le restaurer et conserve un journal pour les sorties encore indisponibles. Le setter des sorties globales `IPolicyConfig` doit être vérifié sur les versions Windows ciblées.
+
+- [Rôle du projet](ROLE.md)
+- [Interface](docs/INTERFACE.md)
+- [Animations](docs/ANIMATIONS.md)

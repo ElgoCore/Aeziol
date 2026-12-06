@@ -6,7 +6,17 @@ compile_error!("Aeziol cible Windows.");
 #[cfg(windows)]
 mod audio;
 #[cfg(windows)]
+mod automation;
+#[cfg(windows)]
+mod discord;
+#[cfg(windows)]
+mod discord_auth;
+#[cfg(windows)]
 mod passage;
+#[cfg(windows)]
+mod routing;
+#[cfg(windows)]
+mod windows_route;
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {
@@ -29,11 +39,11 @@ fn main() -> std::process::ExitCode {
         .run({
             let failed = Rc::clone(&failed);
             move |cx: &mut App| {
-                let bounds = Bounds::centered(None, size(px(740.), px(510.)), cx);
+                let bounds = Bounds::centered(None, size(px(740.), px(570.)), cx);
                 let result = cx.open_window(
                     WindowOptions {
                         window_bounds: Some(WindowBounds::Windowed(bounds)),
-                        window_min_size: Some(size(px(400.), px(350.))),
+                        window_min_size: Some(size(px(400.), px(425.))),
                         titlebar: Some(TitlebarOptions {
                             title: Some("Aeziol".into()),
                             ..Default::default()

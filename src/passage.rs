@@ -3,7 +3,12 @@ use gpui::{
     Stateful, Window, actions, div, prelude::*, px, rgb,
 };
 
-use crate::audio::{self, Inventory, Output};
+use crate::{
+    audio::{self, Inventory, Output},
+    automation::{Command, Phase, Service, Status},
+    discord::Presence,
+    routing::Fault,
+};
 
 const BACKGROUND: u32 = 0x09090B;
 const PANEL: u32 = 0x131318;
@@ -36,6 +41,10 @@ pub struct Passage {
     root_focus: FocusHandle,
     refresh_focus: FocusHandle,
     list_scroll: ScrollHandle,
+    refresh_pending: bool,
+    service: Option<Service>,
+    automation: Status,
+    command_error: bool,
 }
 
 impl Passage {
@@ -46,19 +55,53 @@ impl Passage {
         ]);
         let root_focus = cx.focus_handle();
         window.focus(&root_focus, cx);
+        let service = Service::start();
         let mut view = Self {
             snapshot: Snapshot::NotStarted,
             selected: None,
             root_focus,
             refresh_focus: cx.focus_handle().tab_stop(true),
             list_scroll: ScrollHandle::new(),
+            refresh_pending: false,
+            service: None,
+            automation: Status::default(),
+            command_error: false,
         };
+        match service {
+            Ok((service, mut updates)) => {
+                view.service = Some(service);
+                view.automation = *updates.borrow_and_update();
+                cx.spawn(async move |entity, cx| {
+                    while updates.changed().await.is_ok() {
+                        let status = *updates.borrow_and_update();
+                        if entity
+                            .update(cx, |view, cx| {
+                                let refresh =
+                                    view.automation.audio_revision != status.audio_revision;
+                                view.automation = status;
+                                view.command_error = false;
+                                if refresh {
+                                    view.refresh(cx);
+                                }
+                                cx.notify();
+                            })
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                })
+                .detach();
+            }
+            Err(_) => view.automation.phase = Phase::Blocked(Fault::Storage),
+        }
         view.refresh(cx);
         view
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         if matches!(self.snapshot, Snapshot::Loading) {
+            self.refresh_pending = true;
             return;
         }
 
@@ -86,6 +129,9 @@ impl Passage {
                     }
                     Err(error) => Snapshot::Failed(error.code()),
                 };
+                if std::mem::take(&mut view.refresh_pending) {
+                    view.refresh(cx);
+                }
                 cx.notify();
             })
             .ok();
@@ -99,9 +145,135 @@ impl Passage {
             && let Some(row) = rows.get(index)
             && self.selected.as_ref() != Some(&row.output)
         {
-            self.selected = Some(row.output.clone());
-            cx.notify();
+            let output = row.output.clone();
+            if self.send(Command::Target(output.id.clone()), cx) {
+                self.selected = Some(output);
+                cx.notify();
+            }
         }
+    }
+
+    fn send(&mut self, command: Command, cx: &mut Context<Self>) -> bool {
+        let sent = self
+            .service
+            .as_ref()
+            .is_some_and(|service| service.send(command));
+        self.command_error = !sent;
+        cx.notify();
+        sent
+    }
+
+    fn automation_panel(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let Status {
+            presence,
+            armed,
+            phase,
+            can_restore,
+            ..
+        } = self.automation;
+        let discord_status = match presence {
+            Presence::Unlinked => "Autorisation Discord requise",
+            Presence::Authorizing => "En attente de l’autorisation Discord",
+            Presence::Connecting => "Connexion à Discord",
+            Presence::Offline => "Discord indisponible",
+            Presence::Outside => "Discord · Hors vocal",
+            Presence::InVoice => "Discord · En vocal",
+            Presence::ConsentRequired => "Discord a refusé ou demande une nouvelle autorisation",
+            Presence::CredentialError => "Accès au gestionnaire d’identifiants indisponible",
+            Presence::ProtocolError => "Discord n’a pas confirmé le suivi vocal",
+        };
+        let route_status = if self.command_error {
+            "Commande non transmise. Réessayez."
+        } else {
+            match phase {
+                Phase::Applied => "Sortie basculée par Aeziol",
+                Phase::AlreadyOnTarget => "Windows utilise déjà la destination",
+                Phase::Recovery => "Une restauration est en attente",
+                Phase::Blocked(Fault::Audio) => "Windows n’a pas confirmé le changement audio",
+                Phase::Blocked(Fault::Unavailable) => "Une sortie nécessaire est indisponible",
+                Phase::Blocked(Fault::Storage) => "Journal de routage indisponible",
+                Phase::Blocked(Fault::Overridden) => "Votre changement de sortie est prioritaire",
+                Phase::Idle if armed => "Automatisation armée",
+                Phase::Idle => "Automatisation arrêtée",
+            }
+        };
+        let link_button = match presence {
+            Presence::Unlinked | Presence::ConsentRequired => {
+                Some(("Autoriser Discord", Command::Link))
+            }
+            Presence::Offline | Presence::CredentialError | Presence::ProtocolError => {
+                Some(("Réessayer Discord", Command::Link))
+            }
+            Presence::Authorizing
+            | Presence::Connecting
+            | Presence::InVoice
+            | Presence::Outside => None,
+        };
+        let can_arm = self.selected.is_some()
+            && self.service.is_some()
+            && !can_restore
+            && matches!(presence, Presence::InVoice | Presence::Outside)
+            && !matches!(phase, Phase::Blocked(Fault::Storage));
+        let actions = div()
+            .flex()
+            .flex_wrap()
+            .gap_2()
+            .when_some(link_button, |panel, (label, command)| {
+                panel.child(automation_button("discord-link", label, command, cx))
+            })
+            .when(presence != Presence::Unlinked, |panel| {
+                let label = if presence == Presence::Authorizing {
+                    "Annuler l’autorisation"
+                } else {
+                    "Oublier l’autorisation"
+                };
+                panel.child(automation_button(
+                    "discord-forget",
+                    label,
+                    Command::Forget,
+                    cx,
+                ))
+            })
+            .when(armed || can_arm, |panel| {
+                let label = if armed {
+                    "Arrêter"
+                } else {
+                    "Activer l’automatisation"
+                };
+                panel.child(automation_button("arm", label, Command::Arm(!armed), cx))
+            })
+            .when(can_restore, |panel| {
+                panel.child(automation_button(
+                    "restore",
+                    "Restaurer maintenant",
+                    Command::Restore,
+                    cx,
+                ))
+            });
+
+        div()
+            .id("automation")
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .id("discord-status")
+                    .role(Role::Status)
+                    .aria_label(discord_status)
+                    .text_sm()
+                    .child(discord_status),
+            )
+            .child(
+                div()
+                    .id("route-status")
+                    .role(Role::Status)
+                    .aria_label(route_status)
+                    .text_sm()
+                    .text_color(rgb(MUTED))
+                    .child(route_status),
+            )
+            .child(actions)
     }
 
     fn reveal_focus(&self, window: &Window) {
@@ -302,17 +474,9 @@ impl Render for Passage {
                             .text_size(px(32.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("Passage"),
-                    )
-                    .child(
-                        div()
-                            .id("discord-status")
-                            .role(Role::Status)
-                            .aria_label("Discord. Automatisation indisponible.")
-                            .text_sm()
-                            .text_color(rgb(MUTED))
-                            .child("Discord · Automatisation indisponible"),
                     ),
             )
+            .child(self.automation_panel(cx))
             .child(self.route())
             .child(
                 div()
@@ -329,6 +493,34 @@ impl Render for Passage {
             )
             .child(self.outputs(cx))
     }
+}
+
+fn automation_button(
+    id: &'static str,
+    label: &'static str,
+    command: Command,
+    cx: &mut Context<Passage>,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label)
+        .focusable()
+        .tab_stop(true)
+        .px_3()
+        .py_2()
+        .rounded_md()
+        .border_1()
+        .border_color(rgb(BORDER))
+        .bg(rgb(PANEL))
+        .cursor_pointer()
+        .text_sm()
+        .hover(|style| style.bg(rgb(HOVER)))
+        .focus_visible(|style| style.border_color(rgb(GOLD)))
+        .on_click(cx.listener(move |view, _, _, cx| {
+            view.send(command.clone(), cx);
+        }))
+        .child(label)
 }
 
 fn destination_detail<'a>(
