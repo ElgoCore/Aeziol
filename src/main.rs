@@ -12,6 +12,8 @@ mod discord;
 #[cfg(windows)]
 mod discord_auth;
 #[cfg(windows)]
+mod discord_voice;
+#[cfg(windows)]
 mod passage;
 #[cfg(windows)]
 mod routing;

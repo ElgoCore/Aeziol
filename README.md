@@ -14,7 +14,7 @@ cargo run --release --locked
 
 1. Lancez Discord Desktop, puis cliquez sur « Autoriser Discord » dans Aeziol et acceptez la demande dans Discord.
 2. Choisissez une sortie de lecture et cliquez sur « Activer l’automatisation ».
-3. Rejoignez un vocal. Le Passage affiche la sortie basculée. En quittant le vocal, Aeziol attend deux secondes pour laisser passer les changements rapides de salon, puis restaure les sorties.
+3. Rejoignez un vocal. Le Passage affiche la sortie basculée dès que Discord confirme la connexion vocale. En quittant le vocal, Aeziol attend deux secondes pour laisser passer les changements rapides de salon, puis restaure les sorties.
 4. « Arrêter » désarme la règle. « Restaurer maintenant » rend les sorties précédentes disponibles immédiatement quand Aeziol possède encore la route. Si vous avez choisi une autre sortie dans Windows, votre choix prime. Après une interruption, le Passage peut proposer la restauration du journal local.
 
 La destination et l’armement durent le temps de la session Aeziol. Discord doit être configuré pour suivre la sortie par défaut si vous souhaitez que son audio change avec la sortie système.

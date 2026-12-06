@@ -25,7 +25,10 @@ use windows::Win32::{
 };
 use windows::core::PWSTR;
 
-use crate::discord_auth::{self, AuthError, CLIENT_ID, Pkce, Tokens};
+use crate::{
+    discord_auth::{self, AuthError, CLIENT_ID, Pkce, Tokens},
+    discord_voice::{CHANNEL_EVENT, CONNECTION_EVENT, Observation, Voice},
+};
 
 const HANDSHAKE: u32 = 0;
 const FRAME: u32 = 1;
@@ -33,7 +36,6 @@ const CLOSE: u32 = 2;
 const PING: u32 = 3;
 const PONG: u32 = 4;
 const MAX_PAYLOAD: usize = 256 * 1024;
-const SUBSCRIPTION: &str = "VOICE_CHANNEL_SELECT";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(8);
 const CONSENT_TIMEOUT: Duration = Duration::from_secs(90);
 
@@ -45,10 +47,21 @@ pub enum Presence {
     Connecting,
     Offline,
     Outside,
+    VoiceConnecting,
     InVoice,
     ConsentRequired,
     CredentialError,
     ProtocolError,
+}
+
+impl From<Voice> for Presence {
+    fn from(voice: Voice) -> Self {
+        match voice {
+            Voice::Outside => Self::Outside,
+            Voice::Joining => Self::VoiceConnecting,
+            Voice::In => Self::InVoice,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -238,33 +251,14 @@ async fn session(
         *grant = refreshed;
         rpc.authenticate(&grant.access).await?;
     }
-    let acknowledgement = rpc
-        .command("SUBSCRIBE", Some(SUBSCRIPTION), json!({}), COMMAND_TIMEOUT)
-        .await?;
-    if acknowledgement.get("evt").and_then(Value::as_str) != Some(SUBSCRIPTION) {
-        return Err(Failure::Protocol);
-    }
-    rpc.pending_presence = None;
-    let initial = rpc
-        .command(
-            "GET_SELECTED_VOICE_CHANNEL",
-            None,
-            json!({}),
-            COMMAND_TIMEOUT,
-        )
-        .await?;
-    let initial = rpc
-        .pending_presence
-        .take()
-        .or_else(|| snapshot_presence(&initial))
-        .ok_or(Failure::Protocol)?;
+    let initial = Presence::from(rpc.subscribe_and_snapshot().await?);
     events.send(initial).await.map_err(|_| Failure::Offline)?;
     *synchronized = true;
 
     let mut last = initial;
     loop {
         let packet = rpc.next_json().await?;
-        if let Some(presence) = event_presence(&packet)
+        if let Some(presence) = rpc.observation.dispatch(&packet).map(Presence::from)
             && presence != last
         {
             events.send(presence).await.map_err(|_| Failure::Offline)?;
@@ -273,38 +267,10 @@ async fn session(
     }
 }
 
-fn snapshot_presence(data: &Value) -> Option<Presence> {
-    if data.is_null() {
-        Some(Presence::Outside)
-    } else if data
-        .get("id")
-        .and_then(Value::as_str)
-        .is_some_and(|id| !id.is_empty())
-    {
-        Some(Presence::InVoice)
-    } else {
-        None
-    }
-}
-
-fn event_presence(packet: &Value) -> Option<Presence> {
-    if packet.get("cmd")?.as_str()? != "DISPATCH" || packet.get("evt")?.as_str()? != SUBSCRIPTION {
-        return None;
-    }
-    let id = packet.get("data")?.get("channel_id")?;
-    if id.is_null() {
-        Some(Presence::Outside)
-    } else if id.as_str().is_some_and(|id| !id.is_empty()) {
-        Some(Presence::InVoice)
-    } else {
-        None
-    }
-}
-
 struct Rpc<T> {
     pipe: T,
     nonce: u64,
-    pending_presence: Option<Presence>,
+    observation: Observation,
 }
 
 impl<T: AsyncRead + AsyncWrite + Unpin> Rpc<T> {
@@ -312,7 +278,7 @@ impl<T: AsyncRead + AsyncWrite + Unpin> Rpc<T> {
         Self {
             pipe,
             nonce: 0,
-            pending_presence: None,
+            observation: Observation::default(),
         }
     }
 
@@ -335,6 +301,26 @@ impl<T: AsyncRead + AsyncWrite + Unpin> Rpc<T> {
         })
         .await
         .map_err(|_| Failure::Offline)?
+    }
+
+    async fn subscribe_and_snapshot(&mut self) -> Result<Voice, Failure> {
+        for event in [CHANNEL_EVENT, CONNECTION_EVENT] {
+            let acknowledgement = self
+                .command("SUBSCRIBE", Some(event), json!({}), COMMAND_TIMEOUT)
+                .await?;
+            if acknowledgement.get("evt").and_then(Value::as_str) != Some(event) {
+                return Err(Failure::Protocol);
+            }
+        }
+        let initial = self
+            .command(
+                "GET_SELECTED_VOICE_CHANNEL",
+                None,
+                json!({}),
+                COMMAND_TIMEOUT,
+            )
+            .await?;
+        self.observation.initial(&initial).ok_or(Failure::Protocol)
     }
 
     async fn authenticate(&mut self, access: &str) -> Result<(), Failure> {
@@ -395,9 +381,7 @@ impl<T: AsyncRead + AsyncWrite + Unpin> Rpc<T> {
                         .and_then(|reply| reply.remove("data"))
                         .ok_or(Failure::Protocol);
                 }
-                if let Some(presence) = event_presence(&reply) {
-                    self.pending_presence = Some(presence);
-                }
+                self.observation.dispatch(&reply);
             }
         })
         .await
@@ -545,27 +529,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn distinguishes_a_confirmed_exit_from_a_malformed_event() {
-        assert_eq!(
-            event_presence(
-                &json!({"cmd":"DISPATCH","evt":SUBSCRIPTION,"data":{"channel_id":"42"}})
-            ),
-            Some(Presence::InVoice)
-        );
-        assert_eq!(
-            event_presence(
-                &json!({"cmd":"DISPATCH","evt":SUBSCRIPTION,"data":{"channel_id":null}})
-            ),
-            Some(Presence::Outside)
-        );
-        assert_eq!(
-            event_presence(&json!({"cmd":"DISPATCH","evt":SUBSCRIPTION,"data":{}})),
-            None
-        );
-        assert_eq!(snapshot_presence(&json!({"other":"42"})), None);
-    }
-
-    #[test]
     fn checks_server_process_path_before_exchanging_credentials() {
         let home = Path::new(r"C:\Users\Test\AppData\Local");
         assert!(allowed_client_path(
@@ -614,9 +577,12 @@ mod tests {
                 let response = session.command(
                     "GET_SELECTED_VOICE_CHANNEL", None, json!({}), COMMAND_TIMEOUT
                 ).await.unwrap();
-                assert_eq!(snapshot_presence(&response), Some(Presence::Outside));
-                assert_eq!(session.pending_presence, Some(Presence::InVoice));
-                assert_eq!(event_presence(&session.next_json().await.unwrap()), Some(Presence::Outside));
+                assert!(response.is_null());
+                assert_eq!(session.observation.initial(&response), Some(Voice::Joining));
+                let packet = session.next_json().await.unwrap();
+                assert_eq!(session.observation.dispatch(&packet), Some(Voice::In));
+                let packet = session.next_json().await.unwrap();
+                assert_eq!(session.observation.dispatch(&packet), Some(Voice::Outside));
             };
             let server = async {
                 let (op, payload) = read_frame(&mut server).await.unwrap();
@@ -628,15 +594,42 @@ mod tests {
 
                 for packet in [
                     json!({"cmd":"GET_SELECTED_VOICE_CHANNEL","nonce":"stale","data":{"id":"3"}}),
-                    json!({"cmd":"DISPATCH","evt":SUBSCRIPTION,"data":{"channel_id":"42"}}),
+                    json!({"cmd":"DISPATCH","evt":CHANNEL_EVENT,"data":{"channel_id":"42"}}),
                     json!({"cmd":"GET_SELECTED_VOICE_CHANNEL","nonce":nonce,"data":null}),
-                    json!({"cmd":"DISPATCH","evt":SUBSCRIPTION,"data":{"channel_id":null}}),
+                    json!({"cmd":"DISPATCH","evt":CONNECTION_EVENT,"data":{"state":"VOICE_CONNECTED"}}),
+                    json!({"cmd":"DISPATCH","evt":CHANNEL_EVENT,"data":{"channel_id":null}}),
                 ] {
                     write_frame(&mut server, FRAME, &serde_json::to_vec(&packet).unwrap()).await.unwrap();
                 }
             };
             tokio::join!(client, server);
         });
+    }
+
+    #[test]
+    #[ignore = "read-only probe; requires an already authorized Discord Desktop session"]
+    fn real_authorized_discord_subscribes_and_reads_the_voice_snapshot() {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let grant = Tokens::load().ok().flatten().expect("local Discord grant");
+                assert!(
+                    !grant.needs_refresh(),
+                    "the running Aeziol window must refresh this grant first"
+                );
+                let mut rpc = Rpc::new(open_discord().expect("Discord pipe"));
+                rpc.handshake().await.expect("Discord READY");
+                rpc.authenticate(&grant.access)
+                    .await
+                    .expect("read-only Discord scopes");
+                let snapshot = rpc
+                    .subscribe_and_snapshot()
+                    .await
+                    .expect("voice subscriptions and snapshot");
+                println!("Authenticated Discord voice state: {snapshot:?}");
+            });
     }
 
     #[test]

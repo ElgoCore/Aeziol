@@ -177,6 +177,7 @@ impl Passage {
             Presence::Connecting => "Connexion à Discord",
             Presence::Offline => "Discord indisponible",
             Presence::Outside => "Discord · Hors vocal",
+            Presence::VoiceConnecting => "Discord · Connexion au vocal",
             Presence::InVoice => "Discord · En vocal",
             Presence::ConsentRequired => "Discord a refusé ou demande une nouvelle autorisation",
             Presence::CredentialError => "Accès au gestionnaire d’identifiants indisponible",
@@ -206,6 +207,7 @@ impl Passage {
             }
             Presence::Authorizing
             | Presence::Connecting
+            | Presence::VoiceConnecting
             | Presence::InVoice
             | Presence::Outside => None,
         };
