@@ -26,5 +26,6 @@ Aeziol suit les événements du premier canal IPC Discord Desktop disponible et 
 Le worker attend les événements du pipe local une fois connecté. Une reconnexion attend entre 2 et 30 secondes si Discord devient indisponible. Une perte de connexion au pipe garde la route jusqu’à une sortie confirmée ou une restauration demandée dans le Passage. Le journal de routage est sauvegardé avant d’écrire les sorties Windows et permet de récupérer un basculement interrompu. Aeziol vérifie chaque rôle avant de le restaurer et conserve un journal pour les sorties encore indisponibles. Le setter des sorties globales `IPolicyConfig` doit être vérifié sur les versions Windows ciblées.
 
 - [Rôle du projet](ROLE.md)
+- [Périmètre V1](docs/V1.md)
 - [Interface](docs/INTERFACE.md)
 - [Animations](docs/ANIMATIONS.md)

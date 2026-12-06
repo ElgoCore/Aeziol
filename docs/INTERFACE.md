@@ -18,7 +18,7 @@ Une application prête à agir, une sortie effectivement basculée et une restau
 - **Discord** réunit le Passage et ses réglages dans la même section. Une commande compacte et nommée ouvre les réglages Discord et permet de revenir au Passage. Deux cartes suffisaient à distinguer connexion/autorisation d’un côté et comportement de la règle de l’autre. Garder ce regroupement et laisser les cartes s’empiler lorsque l’espace manque.
 - **Réglages Discord** présente l’état de connexion et les actions d’autorisation. Il rassemble le délai de restauration, les notifications liées au routage et les sorties exclues. Les réglages de détection avancée restent secondaires dans cette vue. La liste des exclusions doit absorber les noms longs et les nombreux périphériques.
 - **Réglages généraux** regroupe les préférences d’interface et d’application. Le modèle existant montrait des résumés courts, avec un détail dédié pour la langue, le thème, le comportement, la musique et la maintenance. Chaque éditeur doit donner un chemin de retour prévisible.
-- **Fenêtre et zone de notification** offrent une fermeture compacte avec « Masquer », « Quitter » et un choix explicite pour mémoriser la décision. Masquer laisse le Passage fonctionner et l’icône Windows permet de rouvrir l’interface. Les erreurs qui demandent un choix apparaissent près de l’action concernée ou dans un dialogue avec un focus identifiable.
+- **Fenêtre et zone de notification** ouvrent le [menu de fermeture V1](V1.md#menu-de-fermeture) au clic sur la croix. Cacher laisse le Passage fonctionner et l’icône Windows permet de rouvrir l’interface. Les erreurs qui demandent un choix apparaissent près de l’action concernée ou dans un dialogue avec un focus identifiable.
 
 Si la première utilisation guidée revient, conserver sa progression « essentiels, ambiance, thème ». L’autorisation et la destination ont priorité sur les choix d’apparence.
 
@@ -26,7 +26,7 @@ Si la première utilisation guidée revient, conserver sa progression « essenti
 
 L’identité vient d’Elgo. Surfaces presque noires, texte chaud, fines lignes colorées et cigale liée au passage donnent un point de départ. La palette Elgo historique associait un fond proche de `#070709`, un accent or `#F2D98A` et un or secondaire `#DEBD68`. Ce sont des repères. La palette secondaire servait au survol des boutons neutres, les actions de succès ou de danger gardant leur signification visuelle et textuelle. Prévoir des états distincts au clavier, au survol, à la pression et quand une commande est indisponible.
 
-Elna, Ilyors, Cherry, Yuna, Lilith et Chaos étaient des variantes d’identité. Conserver cette direction comme réserve de design. Le rendu procédural de Chaos, les médias décoratifs et le dessin final de la cigale restent à arbitrer. Les compositions, tailles, polices et espacements pourront évoluer librement en GPUI.
+Elna, Ilyors, Cherry, Yuna, Lilith et Chaos étaient des variantes d’identité. Conserver cette direction comme réserve de design. Le rendu procédural de Chaos et les médias décoratifs restent à arbitrer. Conserver le [logo d’origine d’Aeziol](../assets/aeziol-cicada.svg). Les compositions, tailles, polices et espacements pourront évoluer librement en GPUI.
 
 ## Lecture sur Windows
 
