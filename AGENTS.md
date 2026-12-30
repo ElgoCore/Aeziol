@@ -1,13 +1,25 @@
-## Agent skills
+# Travailler sur Aeziol
 
-### Issue tracker
+Lire [l’index](.ai/README.md) et [l’état du projet](.ai/PROJECT.md) avant toute intervention. Vérifier la racine, les remotes, la branche, les changements locaux et la révision distante. La réécriture Rust/GPUI vit sur `reboot/gpui-rust`. La branche par défaut `main` porte la version .NET. Ne pas les réunir ni changer leur destination sans décision explicite.
 
-Les tickets Aeziol sont suivis dans GitHub Issues sur `ElgoCore/Aeziol`. Voir [le suivi des tickets](docs/agents/issue-tracker.md).
+## Prendre un sujet
 
-### Triage labels
+- [GitHub Issues](https://github.com/ElgoCore/Aeziol/issues) est le seul tracker. Avant toute investigation substantielle ou modification, rechercher puis créer ou enrichir le ticket avec besoin, reproduction, critères vérifiables et dépendances. Une discussion ou un plan accepté ne donne aucun GO fonctionnel.
+- Vérifier `gh api user --jq '.login'` et `gh repo view ElgoCore/Aeziol --json nameWithOwner,visibility,defaultBranchRef`. Toute écriture GitHub passe par la CLI authentifiée `gh`, y compris `gh api`. Connecteur en lecture seule. Si bloqué, garder le brouillon et signaler le problème. Ne pas changer de compte, de droits, de protections ou d’attribution.
+- Suivre le [tracker](.ai/agents/issue-tracker.md) et les [états](.ai/agents/triage-labels.md). Avant modification, vérifier les branches, PR, tickets et fichiers réservés. Réserver le ticket exécutable autorisé avec `in-progress`, commenter branche, PR et zones concernées puis relire. En pause, conserver la réservation active ou la libérer explicitement.
+- Privilégier un périmètre actif. Justifier et isoler tout travail simultané. Compléter sa propre PR sur sa branche. Pour une contribution liée, partir de la tête du parent et le cibler. Sérialiser les modifications concurrentes aux mêmes fichiers. Préserver les travaux locaux.
 
-Utiliser les cinq libellés de [la convention de triage](docs/agents/triage-labels.md).
+## Branches et livraison
 
-### Domain docs
+- Utiliser `$git-creer-branche`, `$git-creer-pr` et `$git-fusionner-pr`. Si indisponibles, signaler la limite et appliquer ces règles sans alléger la revue. Nom obligatoire `(feature|bugfix|hotfix|chore)/description-courte/numero-ticket`. Partir de la base distante approuvée à jour dans un worktree sûr. Pour #15, seule la base Rust est autorisée.
+- Commits et poussées ordinaires permis sur la branche conforme dans le périmètre approuvé. Aucun commit ou push direct sur main ou la base Rust, aucun push forcé. Une PR par livraison cohérente selon le [modèle canonique](pull_request_template.md). Indiquer tickets, parent et enfants, risques, version, tests et preuves. Utiliser `Refs` pour une cible intermédiaire ou un ticket partiel, `Closes` pour chaque ticket réellement livré sur main.
+- Tester la révision exacte et le résultat d’intégration. Exiger une revue IA indépendante en contexte neuf du diff complet, tickets, règles et preuves. Consigner séparément sur GitHub le verdict et les SHA base/tête. Zéro défaut restant, aucune question bloquante, contrôles et autres revues requis validés. Sans reviewer autorisé ou en cas de doute, garder la PR ouverte.
+- Revérifier les deux SHA juste avant fusion. Toute évolution de la base, tête, version ou intégration impose de refaire les contrôles et la revue complète. Squash uniquement vers la cible approuvée, des feuilles vers la racine. Après chaque intégration, synchroniser les branches dépendantes et retester. Vérifier la fusion distante, les clôtures et les dépendances. Retirer les worktrees et branches temporaires uniquement après intégration confirmée et vérification de leur inutilité.
+- Conserver la version de chaque lignée. La migration #15 ne change aucune version. Pour une future livraison sur la branche principale, calculer une seule fois depuis la base à jour dans la PR racine avant revue. Une feature même intégrée par un enfant augmente MINOR et remet PATCH à zéro. Sinon augmenter PATCH, documentation comprise. Aucun incrément intermédiaire. Rester en 0.x durant la bêta. Exiger un accord explicite pour 1.0.0 ou tout autre changement majeur. Une fusion ne vaut pas autorisation de déploiement.
 
-Aeziol forme un seul contexte de domaine. Voir [la documentation de domaine](docs/agents/domain.md).
+## Contrôles et données
+
+- Respecter le [domaine](.ai/agents/domain.md), les décisions et la direction artistique du Passage. Documenter les connaissances vérifiées. Toute refonte visuelle requiert accord. Comparer les rendus réels avant/après et joindre les captures pertinentes.
+- Suivre le [protocole](.ai/validation/README.md). Pour du Rust, lancer `cargo test --locked` sur Windows isolé après contrôle des effets audio. Compléter par un essai réel du parcours concerné, erreurs et reprise comprises. Ne jamais manipuler la session personnelle ou les sorties réelles sans autorisation.
+- Dépôt public. Inspecter le diff et les exclusions avant publication. Écarter secrets, jetons, journaux bruts, identifiants Discord, chemins privés et données locales. Préserver le journal de restauration et les préférences sur le poste.
+- Mesurer l’espace avant et après intervention. Inventorier ses propres sorties dans `target/` et `.ai/work/`, vérifier chemins, liens et doublons puis retirer les intermédiaires reproductibles inutiles après chaque lot et avant restitution. Préserver `.ai/local/`, les sources uniques, preuves, sauvegardes utiles et travaux tiers. Indiquer octets récupérés et résidus.
